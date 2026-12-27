@@ -20,7 +20,7 @@ If TPFanControl is installed, it is closed while Fortnite runs, so the BIOS cont
 
 - **On start:** it selects slot 1, because the keyboard cannot be asked which slot is active. After a reconnect it selects the last slot it saw.
 - **Saved profiles:** it has no code that writes them.
-- **Fortnite:** every 3 seconds it looks for the game's name in the Windows process list. While the game runs, it also asks Windows 4 times a second which window is in front. It never opens the game's process.
+- **Fortnite:** it sleeps until Windows reports a window switch, then looks for the game's name in the Windows process list. Only while the game is open behind another window does it look every 3 seconds, to notice it closing. It never opens the game's process.
 - **Input:** it does not read, send or hook key presses.
 - **Firmware:** it stops at anything other than 1.19.7, the version the protocol was captured on.
 - **Log:** `%LOCALAPPDATA%\gg-mini\log.txt`.

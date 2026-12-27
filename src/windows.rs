@@ -3,16 +3,18 @@
 
 use std::{io, mem, ptr};
 use windows_sys::Win32::{
-    Foundation::{CloseHandle, INVALID_HANDLE_VALUE},
+    Foundation::{CloseHandle, HWND, INVALID_HANDLE_VALUE},
     System::Diagnostics::ToolHelp::{
         CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W,
         TH32CS_SNAPPROCESS,
     },
     UI::{
+        Accessibility::{SetWinEventHook, HWINEVENTHOOK},
         Shell::ShellExecuteW,
         WindowsAndMessaging::{
-            FindWindowExW, GetForegroundWindow, GetWindowThreadProcessId, PostMessageW,
-            SW_SHOWNORMAL, WM_COMMAND,
+            FindWindowExW, GetForegroundWindow, GetMessageW, GetWindowThreadProcessId,
+            PostMessageW, EVENT_SYSTEM_FOREGROUND, MSG, SW_SHOWNORMAL, WINEVENT_OUTOFCONTEXT,
+            WM_APP, WM_COMMAND,
         },
     },
 };
@@ -47,13 +49,59 @@ pub fn find_process(name: &str) -> io::Result<Option<u32>> {
     }
 }
 
-/// The process that owns the window in front, or none while Windows is switching.
-/// Only asks Windows about the window, never the process.
-pub fn front_process() -> Option<u32> {
+/// Calls `on_front` with the process that owns the window in front, now and after
+/// every switch. Sleeps in between. Windows delivers the switches to this process,
+/// so nothing is loaded into any other program.
+pub fn follow_front_window(mut on_front: impl FnMut(u32)) -> io::Result<()> {
+    // SAFETY: the callback has the required signature and lives as long as the
+    // program, and `message` is writable.
+    unsafe {
+        let hook = SetWinEventHook(
+            EVENT_SYSTEM_FOREGROUND,
+            EVENT_SYSTEM_FOREGROUND,
+            ptr::null_mut(),
+            Some(front_changed),
+            0,
+            0,
+            WINEVENT_OUTOFCONTEXT,
+        );
+        if hook.is_null() {
+            return Err(io::Error::other("Windows refused to report window switches"));
+        }
+        on_front(window_process(GetForegroundWindow()));
+        let mut message: MSG = mem::zeroed();
+        while GetMessageW(&mut message, ptr::null_mut(), 0, 0) > 0 {
+            if message.message == FRONT_CHANGED {
+                on_front(message.wParam as u32);
+            }
+        }
+    }
+    Err(io::Error::other("Windows stopped reporting window switches"))
+}
+
+const FRONT_CHANGED: u32 = WM_APP;
+
+/// Windows calls this inside GetMessageW, which only returns for posted messages,
+/// so it posts one to its own thread.
+unsafe extern "system" fn front_changed(
+    _hook: HWINEVENTHOOK,
+    _event: u32,
+    window: HWND,
+    _object: i32,
+    _child: i32,
+    _thread: u32,
+    _time: u32,
+) {
+    // SAFETY: a null window posts to the current thread.
+    unsafe { PostMessageW(ptr::null_mut(), FRONT_CHANGED, window_process(window) as usize, 0) };
+}
+
+/// Only asks Windows about the window, never the process. 0 if there is none.
+fn window_process(window: HWND) -> u32 {
     let mut owner = 0;
     // SAFETY: `owner` is writable, and a null or stale window leaves it at 0.
-    unsafe { GetWindowThreadProcessId(GetForegroundWindow(), &mut owner) };
-    (owner != 0).then_some(owner)
+    unsafe { GetWindowThreadProcessId(window, &mut owner) };
+    owner
 }
 
 /// Starts a program the way a double-click does. `verb` is "open" or "runas".

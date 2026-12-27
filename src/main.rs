@@ -15,9 +15,14 @@ mod keyboard;
 #[cfg(windows)]
 mod log;
 #[cfg(any(windows, test))]
+mod profiles;
+#[cfg(any(windows, test))]
 mod protocol;
 #[cfg(windows)]
 mod windows;
+
+#[cfg(windows)]
+use std::{sync::mpsc::channel, thread::spawn};
 
 #[cfg(windows)]
 fn main() {
@@ -25,9 +30,31 @@ fn main() {
         return;
     }
     let log = log::Log::open();
+    let (front_sender, fronts) = channel();
+    let (fan_sender, fan_games) = channel();
+    let (sender, messages) = channel();
+
+    let front_log = log.clone();
+    spawn(move || {
+        let result = windows::follow_front_window(|process| {
+            // Fails only if the game thread is gone, and then nobody needs it.
+            let _ = front_sender.send(process);
+        });
+        if let Err(error) = result {
+            front_log.line(&format!("not following Fortnite: {error}"));
+        }
+    });
+    let game_sender = sender.clone();
+    spawn(move || {
+        game::follow(&fronts, |state| {
+            // The fan thread ends early if TPFanControl is not installed.
+            let _ = fan_sender.send(state);
+            let _ = game_sender.send(keyboard::Message::Game(state));
+        });
+    });
     let fan_log = log.clone();
-    std::thread::spawn(move || fan::run(fan_log));
-    keyboard::run(log);
+    spawn(move || fan::run(&fan_games, &fan_log));
+    keyboard::run(&sender, &messages, &log);
 }
 
 #[cfg(not(windows))]

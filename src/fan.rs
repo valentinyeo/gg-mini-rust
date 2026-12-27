@@ -6,11 +6,11 @@
 //! leave the fan stuck at its last speed.
 
 use crate::{
-    game::{Change, Watch, CHECK_INTERVAL},
+    game::GameState,
     log::Log,
     windows::{find_process, launch, send_menu_command},
 };
-use std::{io, path::Path, thread::sleep, time::Duration};
+use std::{io, path::Path, sync::mpsc::Receiver, thread::sleep, time::Duration};
 
 const FAN_CONTROL: &str = "TPFanControl.exe";
 const FAN_CONTROL_PATH: &str = "C:\\Program Files\\TPFanControl\\TPFanControl.exe";
@@ -30,18 +30,23 @@ const WINDOW_CHECKS: u32 = 20;
 const CLOSE_ARGUMENT: &str = "--close-fan-control";
 const QUIET_ARGUMENT: &str = "--quiet-fan-control";
 
-pub fn run(log: Log) {
+pub fn run(games: &Receiver<GameState>, log: &Log) {
     if !Path::new(FAN_CONTROL_PATH).exists() {
         return;
     }
-    let mut watch = Watch::default();
-    loop {
-        match watch.check() {
-            Some(Change::Started) => report(&log, "fan to BIOS", close()),
-            Some(Change::Closed) => report(&log, "fan to TPFanControl", open()),
-            None => {}
+    let mut was_running = false;
+    while let Ok(game) = games.recv() {
+        // Closing takes seconds, so only the newest state counts.
+        let running = games.try_iter().last().unwrap_or(game).running;
+        if running == was_running {
+            continue;
         }
-        sleep(CHECK_INTERVAL);
+        was_running = running;
+        if running {
+            report(log, "fan to BIOS", close());
+        } else {
+            report(log, "fan to TPFanControl", open());
+        }
     }
 }
 
