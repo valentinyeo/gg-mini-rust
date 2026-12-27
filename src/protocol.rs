@@ -130,7 +130,7 @@ pub fn color_report(shape: Shape, color: Rgb) -> [u8; FEATURE_REPORT] {
     let mut report = [0; FEATURE_REPORT];
     report[1] = 0x40;
     report[2] = keys.len() as u8;
-    for (entry, key) in report[3..].chunks_exact_mut(4).zip(keys) {
+    for (entry, key) in report[3..].as_chunks_mut::<4>().0.iter_mut().zip(keys) {
         entry[0] = key;
         entry[1..].copy_from_slice(&color);
     }
