@@ -1,6 +1,6 @@
 use std::{
     fs::{self, File},
-    io::Write,
+    io::{self, Write},
     path::PathBuf,
     sync::Arc,
     time::Instant,
@@ -28,6 +28,13 @@ impl Log {
         if let Some(file) = &self.file {
             let line = format!("{:>9.3}s {text}\n", self.started.elapsed().as_secs_f32());
             let _ = file.as_ref().write_all(line.as_bytes());
+        }
+    }
+
+    pub fn outcome(&self, action: &str, result: io::Result<&str>) {
+        match result {
+            Ok(outcome) => self.line(&format!("{action}: {outcome}")),
+            Err(error) => self.line(&format!("{action} FAILED: {error}")),
         }
     }
 }

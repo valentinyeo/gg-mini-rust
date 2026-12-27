@@ -2,10 +2,12 @@
 //!
 //! The keyboard switches profiles itself (SteelSeries + Z) and reports the new
 //! slot, and this app answers with one color frame. It also selects a
-//! Fortnite profile while the game is in front, and leaves the laptop fan to the
-//! BIOS while it is played.
+//! Fortnite profile while the game is in front, and changes the laptop's
+//! fan control and power mode between playing and working.
 #![windows_subsystem = "windows"]
 
+#[cfg(any(windows, test))]
+mod activity;
 #[cfg(windows)]
 mod fan;
 #[cfg(any(windows, test))]
@@ -31,7 +33,7 @@ fn main() {
     }
     let log = log::Log::open();
     let (front_sender, fronts) = channel();
-    let (fan_sender, fan_games) = channel();
+    let (activity_sender, activity_games) = channel();
     let (sender, messages) = channel();
 
     let front_log = log.clone();
@@ -47,13 +49,19 @@ fn main() {
     let game_sender = sender.clone();
     spawn(move || {
         game::follow(&fronts, |state| {
-            // The fan thread ends early if TPFanControl is not installed.
-            let _ = fan_sender.send(state);
+            // Both receivers live as long as the program.
+            let _ = activity_sender.send(state);
             let _ = game_sender.send(keyboard::Message::Game(state));
         });
     });
-    let fan_log = log.clone();
-    spawn(move || fan::run(&fan_games, &fan_log));
+    let activity_log = log.clone();
+    spawn(move || {
+        activity::follow(&activity_games, |activity| {
+            // Closing TPFanControl can take seconds, so the power mode goes first.
+            windows::set_power_mode(activity, &activity_log);
+            fan::hand_over(activity, &activity_log);
+        });
+    });
     keyboard::run(&sender, &messages, &log);
 }
 

@@ -18,6 +18,8 @@ While Fortnite is the window in front, it selects FN Build. Tabbing out or closi
 
 If TPFanControl is installed, it is closed while you play Fortnite, so the BIOS controls the fan. It is opened again when the game closes or has been in the background for 30 seconds, in its second smart mode (`Level2`, labelled Quiet here). It is closed with its own "End program" command, which gives the fan back to the BIOS first. It is never killed.
 
+When Fortnite comes to the front, the plugged-in power mode becomes Balanced. When it closes or has been in the background for 30 seconds, it becomes Best power efficiency. The battery power mode and energy saver are never changed.
+
 - **On start:** it selects slot 1, because the keyboard cannot be asked which slot is active. After a reconnect it selects the last slot it saw.
 - **Saved profiles:** it has no code that writes them.
 - **Fortnite:** it sleeps until Windows reports a window switch, then looks for the game's name in the Windows process list. Only while the game is open behind another window does it look every 3 seconds, to notice it closing. It never opens the game's process.

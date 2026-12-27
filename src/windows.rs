@@ -1,7 +1,9 @@
 //! The few Windows calls the app needs. All unsafe code lives here.
 #![allow(unsafe_code)]
 
+use crate::{activity::Activity, log::Log};
 use std::{io, mem, ptr};
+use windows_sys::core::GUID;
 use windows_sys::Win32::{
     Foundation::{CloseHandle, HWND, INVALID_HANDLE_VALUE},
     System::Diagnostics::ToolHelp::{
@@ -47,6 +49,31 @@ pub fn find_process(name: &str) -> io::Result<Option<u32>> {
         CloseHandle(snapshot);
         found
     }
+}
+
+/// "Balanced" in Windows' power settings.
+const BALANCED: GUID = GUID::from_u128(0);
+/// "Best power efficiency" in Windows' power settings.
+const BEST_EFFICIENCY: GUID = GUID::from_u128(0x961cc777_2547_4f9d_8174_7d86181b8a7a);
+
+#[link(name = "powrprof", kind = "raw-dylib")]
+extern "system" {
+    fn PowerSetUserConfiguredACPowerMode(mode: *const GUID) -> u32;
+}
+
+/// Sets the power mode for when the laptop is plugged in. The one for battery
+/// stays as it is.
+pub fn set_power_mode(activity: Activity, log: &Log) {
+    let (mode, name) = match activity {
+        Activity::Playing => (BALANCED, "Balanced"),
+        Activity::Working => (BEST_EFFICIENCY, "Best power efficiency"),
+    };
+    // SAFETY: `mode` is a valid GUID that outlives the call.
+    let result = match unsafe { PowerSetUserConfiguredACPowerMode(&mode) } {
+        0 => Ok(name),
+        code => Err(io::Error::from_raw_os_error(code as i32)),
+    };
+    log.outcome("plugged-in power mode", result);
 }
 
 /// Calls `on_front` with the process that owns the window in front, now and after
