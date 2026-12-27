@@ -3,7 +3,7 @@
 //! The keyboard switches profiles itself (SteelSeries + Z) and reports the new
 //! slot, and this app answers with one color frame. It also selects a
 //! Fortnite profile while the game is in front, and leaves the laptop fan to the
-//! BIOS while the game runs.
+//! BIOS while it is played.
 #![windows_subsystem = "windows"]
 
 #[cfg(windows)]
