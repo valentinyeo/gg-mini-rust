@@ -12,10 +12,13 @@ Colors a wired SteelSeries Apex Pro Mini by on-board profile, with SteelSeries G
 
 Only white uses blue light, because one keyboard has failing blue LEDs under eight keys.
 
-SteelSeries + Z switches profiles on the keyboard itself. The keyboard reports the new slot over USB, and `gg-mini.exe` answers with one color frame. It sleeps the rest of the time.
+SteelSeries + Z switches profiles on the keyboard itself. The keyboard reports the new slot over USB, and `gg-mini.exe` answers with one color frame.
+
+When Fortnite starts, it selects FN Build. When Fortnite closes, it selects Office. SteelSeries + Z still works in between.
 
 - **On start:** it selects slot 1, because the keyboard cannot be asked which slot is active. After a reconnect it selects the last slot it saw.
 - **Saved profiles:** it has no code that writes them.
+- **Fortnite:** every 3 seconds it looks for the game's name in the Windows process list. It never opens the game's process.
 - **Input:** it does not read, send or hook key presses.
 - **Firmware:** it stops at anything other than 1.19.7, the version the protocol was captured on.
 - **Log:** `%LOCALAPPDATA%\gg-mini\log.txt`.

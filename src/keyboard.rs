@@ -1,3 +1,4 @@
+use crate::game;
 use crate::protocol::{
     color_report, parse_firmware, parse_shape, parse_switch, Command, Shape, Slot, COMMAND_PAGE,
     COMMAND_REPORT, EVENT_PAGE, PRODUCT_ID, TESTED_FIRMWARE, VENDOR_ID,
@@ -19,14 +20,20 @@ const REPLY_TIMEOUT: Duration = Duration::from_secs(2);
 /// The keyboard starts its own lighting on a switch. A second frame wins if that
 /// happens after the first one.
 const REPAINT_DELAY_MS: i32 = 300;
-const WAIT_FOREVER: i32 = -1;
+const GAME_CHECK_INTERVAL: Duration = Duration::from_secs(3);
+
+/// What must survive a reconnect.
+struct State {
+    slot: Slot,
+    game_running: bool,
+}
 
 pub fn run() {
     let mut log = Log::open();
-    let mut slot = Slot::Office;
+    let mut state = State { slot: Slot::Office, game_running: false };
     let mut last_error = String::new();
     loop {
-        if let Err(error) = follow_profiles(&mut slot, &mut log) {
+        if let Err(error) = follow_profiles(&mut state, &mut log) {
             let error = error.to_string();
             if error != last_error {
                 log.line(&format!("waiting for keyboard: {error}"));
@@ -37,8 +44,8 @@ pub fn run() {
     }
 }
 
-/// Runs until the keyboard goes away. `slot` survives a reconnect.
-fn follow_profiles(slot: &mut Slot, log: &mut Log) -> Result<()> {
+/// Runs until the keyboard goes away.
+fn follow_profiles(state: &mut State, log: &mut Log) -> Result<()> {
     let api = HidApi::new()?;
     let events = open(&api, EVENT_PAGE)?;
     let commands = open(&api, COMMAND_PAGE)?;
@@ -50,26 +57,42 @@ fn follow_profiles(slot: &mut Slot, log: &mut Log) -> Result<()> {
     let shape = parse_shape(&query(&commands, Command::Shape)?);
 
     // The keyboard cannot be asked which slot is active, so select one.
-    query(&commands, Command::Activate(*slot))?;
-    log.line(&format!("connected: firmware {firmware}, {shape:?}, {slot:?}"));
-    paint(&commands, shape, *slot)?;
+    query(&commands, Command::Activate(state.slot))?;
+    log.line(&format!("connected: firmware {firmware}, {shape:?}, {:?}", state.slot));
+    paint(&commands, shape, state.slot)?;
 
-    let mut timeout = REPAINT_DELAY_MS;
+    let mut repaint = true;
+    let mut next_game_check = Instant::now();
     let mut event = [0; 64];
     loop {
+        if Instant::now() >= next_game_check {
+            next_game_check = Instant::now() + GAME_CHECK_INTERVAL;
+            let running = game::is_running().unwrap_or(state.game_running);
+            if let Some(slot) = game::slot_on_change(state.game_running, running) {
+                query(&commands, Command::Activate(slot))?;
+                paint(&commands, shape, slot)?;
+                log.line(&format!("Fortnite running: {running}, selected {slot:?}"));
+                *state = State { slot, game_running: running };
+                repaint = true;
+            }
+        }
+
+        let timeout = if repaint { REPAINT_DELAY_MS } else { GAME_CHECK_INTERVAL.as_millis() as i32 };
         let length = events.read_timeout(&mut event, timeout)?;
         if length == 0 {
-            paint(&commands, shape, *slot)?;
-            timeout = WAIT_FOREVER;
+            if repaint {
+                paint(&commands, shape, state.slot)?;
+                repaint = false;
+            }
             continue;
         }
         let event = &event[..length];
         log.line(&format!("event {:02x?}", &event[..length.min(4)]));
-        if let Some(switched) = parse_switch(event) {
-            *slot = switched;
-            paint(&commands, shape, *slot)?;
+        if let Some(slot) = parse_switch(event) {
+            state.slot = slot;
+            paint(&commands, shape, slot)?;
             log.line(&format!("painted {slot:?}"));
-            timeout = REPAINT_DELAY_MS;
+            repaint = true;
         }
     }
 }
