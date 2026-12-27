@@ -20,8 +20,7 @@ mod windows;
 
 #[cfg(windows)]
 fn main() {
-    if std::env::args().nth(1).as_deref() == Some(fan::CLOSE_ARGUMENT) {
-        fan::send_close_command();
+    if std::env::args().nth(1).is_some_and(|argument| fan::send_command(&argument)) {
         return;
     }
     let log = log::Log::open();

@@ -16,7 +16,7 @@ SteelSeries + Z switches profiles on the keyboard itself. The keyboard reports t
 
 When Fortnite starts, it selects FN Build. When Fortnite closes, it selects Office. SteelSeries + Z still works in between.
 
-If TPFanControl is installed, it is closed while Fortnite runs, so the BIOS controls the fan, and opened again afterwards. It is closed with its own "End program" command, which gives the fan back to the BIOS first. It is never killed.
+If TPFanControl is installed, it is closed while Fortnite runs, so the BIOS controls the fan, and opened again afterwards in its second smart mode (`Level2`, labelled Quiet here). It is closed with its own "End program" command, which gives the fan back to the BIOS first. It is never killed.
 
 - **On start:** it selects slot 1, because the keyboard cannot be asked which slot is active. After a reconnect it selects the last slot it saw.
 - **Saved profiles:** it has no code that writes them.
