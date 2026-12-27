@@ -16,7 +16,8 @@ pub const FEATURE_REPORT: usize = 513;
 
 pub type Rgb = [u8; 3];
 
-// No color uses blue: the blue LEDs under eight keys of this keyboard are failing.
+// One keyboard has failing blue LEDs under eight keys, so only white uses blue.
+const WHITE: Rgb = [255, 255, 255];
 const ORANGE: Rgb = [255, 80, 0];
 const GREEN: Rgb = [0, 255, 0];
 const YELLOW: Rgb = [255, 200, 0];
@@ -46,7 +47,8 @@ impl Slot {
 
     pub fn color(self) -> Rgb {
         match self {
-            Slot::Office | Slot::OfficeB | Slot::OfficeC => ORANGE,
+            Slot::Office | Slot::OfficeC => ORANGE,
+            Slot::OfficeB => WHITE,
             Slot::FnBuild => GREEN,
             Slot::FnNoBuild => YELLOW,
         }
@@ -146,8 +148,7 @@ mod tests {
     #[test]
     fn each_profile_gets_its_requested_color() {
         let colors = Slot::ALL.map(Slot::color);
-        assert_eq!(colors, [ORANGE, GREEN, YELLOW, ORANGE, ORANGE]);
-        assert!(colors.iter().all(|[_, _, blue]| *blue == 0));
+        assert_eq!(colors, [ORANGE, GREEN, YELLOW, WHITE, ORANGE]);
     }
 
     #[test]

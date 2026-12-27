@@ -7,10 +7,10 @@ Colors a wired SteelSeries Apex Pro Mini by on-board profile, with SteelSeries G
 | 1 | Office | orange |
 | 2 | FN Build | green |
 | 3 | FN NoBuild | yellow |
-| 4 | Office B | orange |
+| 4 | Office B | white |
 | 5 | Office C | orange |
 
-No color uses blue light, because the blue LEDs under eight keys of this keyboard are failing.
+Only white uses blue light, because one keyboard has failing blue LEDs under eight keys.
 
 SteelSeries + Z switches profiles on the keyboard itself. The keyboard reports the new slot over USB, and `gg-mini.exe` answers with one color frame. It sleeps the rest of the time.
 
