@@ -16,9 +16,10 @@ pub const FEATURE_REPORT: usize = 513;
 
 pub type Rgb = [u8; 3];
 
-const WHITE: Rgb = [255, 255, 255];
+// No color uses blue: the blue LEDs under eight keys of this keyboard are failing.
 const ORANGE: Rgb = [255, 80, 0];
-const BLUE: Rgb = [0, 60, 255];
+const GREEN: Rgb = [0, 255, 0];
+const YELLOW: Rgb = [255, 200, 0];
 
 /// The on-board profile slots, in the order SteelSeries + Z steps through them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -45,9 +46,9 @@ impl Slot {
 
     pub fn color(self) -> Rgb {
         match self {
-            Slot::Office | Slot::OfficeB | Slot::OfficeC => WHITE,
-            Slot::FnBuild => ORANGE,
-            Slot::FnNoBuild => BLUE,
+            Slot::Office | Slot::OfficeB | Slot::OfficeC => ORANGE,
+            Slot::FnBuild => GREEN,
+            Slot::FnNoBuild => YELLOW,
         }
     }
 }
@@ -145,7 +146,8 @@ mod tests {
     #[test]
     fn each_profile_gets_its_requested_color() {
         let colors = Slot::ALL.map(Slot::color);
-        assert_eq!(colors, [WHITE, ORANGE, BLUE, WHITE, WHITE]);
+        assert_eq!(colors, [ORANGE, GREEN, YELLOW, ORANGE, ORANGE]);
+        assert!(colors.iter().all(|[_, _, blue]| *blue == 0));
     }
 
     #[test]
