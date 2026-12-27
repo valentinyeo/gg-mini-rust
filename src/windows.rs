@@ -11,7 +11,8 @@ use windows_sys::Win32::{
     UI::{
         Shell::ShellExecuteW,
         WindowsAndMessaging::{
-            FindWindowExW, GetWindowThreadProcessId, PostMessageW, SW_SHOWNORMAL, WM_COMMAND,
+            FindWindowExW, GetForegroundWindow, GetWindowThreadProcessId, PostMessageW,
+            SW_SHOWNORMAL, WM_COMMAND,
         },
     },
 };
@@ -44,6 +45,15 @@ pub fn find_process(name: &str) -> io::Result<Option<u32>> {
         CloseHandle(snapshot);
         found
     }
+}
+
+/// The process that owns the window in front, or none while Windows is switching.
+/// Only asks Windows about the window, never the process.
+pub fn front_process() -> Option<u32> {
+    let mut owner = 0;
+    // SAFETY: `owner` is writable, and a null or stale window leaves it at 0.
+    unsafe { GetWindowThreadProcessId(GetForegroundWindow(), &mut owner) };
+    (owner != 0).then_some(owner)
 }
 
 /// Starts a program the way a double-click does. `verb` is "open" or "runas".

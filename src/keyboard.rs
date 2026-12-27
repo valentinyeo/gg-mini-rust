@@ -1,4 +1,4 @@
-use crate::game::{Change, Watch, CHECK_INTERVAL};
+use crate::game::Focus;
 use crate::log::Log;
 use crate::protocol::{
     color_report, parse_firmware, parse_shape, parse_switch, Command, Shape, Slot, COMMAND_PAGE,
@@ -22,11 +22,11 @@ const REPAINT_DELAY_MS: i32 = 300;
 /// What must survive a reconnect.
 struct State {
     slot: Slot,
-    game: Watch,
+    focus: Focus,
 }
 
 pub fn run(log: Log) {
-    let mut state = State { slot: Slot::Office, game: Watch::default() };
+    let mut state = State { slot: Slot::Office, focus: Focus::new() };
     let mut last_error = String::new();
     loop {
         if let Err(error) = follow_profiles(&mut state, &log) {
@@ -58,24 +58,17 @@ fn follow_profiles(state: &mut State, log: &Log) -> Result<()> {
     paint(&commands, shape, state.slot)?;
 
     let mut repaint = true;
-    let mut next_game_check = Instant::now();
     let mut event = [0; 64];
     loop {
-        if Instant::now() >= next_game_check {
-            next_game_check = Instant::now() + CHECK_INTERVAL;
-            if let Some(change) = state.game.check() {
-                state.slot = match change {
-                    Change::Started => Slot::FnBuild,
-                    Change::Closed => Slot::Office,
-                };
-                query(&commands, Command::Activate(state.slot))?;
-                paint(&commands, shape, state.slot)?;
-                log.line(&format!("Fortnite {change:?}, selected {:?}", state.slot));
-                repaint = true;
-            }
+        if let Some(slot) = state.focus.check() {
+            state.slot = slot;
+            query(&commands, Command::Activate(slot))?;
+            paint(&commands, shape, slot)?;
+            log.line(&format!("Fortnite window changed, selected {slot:?}"));
+            repaint = true;
         }
 
-        let timeout = if repaint { REPAINT_DELAY_MS } else { CHECK_INTERVAL.as_millis() as i32 };
+        let timeout = if repaint { REPAINT_DELAY_MS } else { state.focus.interval().as_millis() as i32 };
         let length = events.read_timeout(&mut event, timeout)?;
         if length == 0 {
             if repaint {
@@ -88,6 +81,7 @@ fn follow_profiles(state: &mut State, log: &Log) -> Result<()> {
         log.line(&format!("event {:02x?}", &event[..length.min(4)]));
         if let Some(slot) = parse_switch(event) {
             state.slot = slot;
+            state.focus.picked(slot);
             paint(&commands, shape, slot)?;
             log.line(&format!("painted {slot:?}"));
             repaint = true;

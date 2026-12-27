@@ -1,8 +1,9 @@
 //! Colors the Apex Pro Mini by on-board profile while SteelSeries GG is closed.
 //!
 //! The keyboard switches profiles itself (SteelSeries + Z) and reports the new
-//! slot, and this app answers with one color frame. While Fortnite runs, it also
-//! selects FN Build and leaves the laptop fan to the BIOS.
+//! slot, and this app answers with one color frame. It also selects a
+//! Fortnite profile while the game is in front, and leaves the laptop fan to the
+//! BIOS while the game runs.
 #![windows_subsystem = "windows"]
 
 #[cfg(windows)]
