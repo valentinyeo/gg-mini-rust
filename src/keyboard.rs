@@ -1,4 +1,5 @@
-use crate::game;
+use crate::game::{Change, Watch, CHECK_INTERVAL};
+use crate::log::Log;
 use crate::protocol::{
     color_report, parse_firmware, parse_shape, parse_switch, Command, Shape, Slot, COMMAND_PAGE,
     COMMAND_REPORT, EVENT_PAGE, PRODUCT_ID, TESTED_FIRMWARE, VENDOR_ID,
@@ -6,9 +7,6 @@ use crate::protocol::{
 use hidapi::{HidApi, HidDevice};
 use std::{
     error::Error,
-    fs::{self, File},
-    io::Write,
-    path::PathBuf,
     thread::sleep,
     time::{Duration, Instant},
 };
@@ -20,20 +18,18 @@ const REPLY_TIMEOUT: Duration = Duration::from_secs(2);
 /// The keyboard starts its own lighting on a switch. A second frame wins if that
 /// happens after the first one.
 const REPAINT_DELAY_MS: i32 = 300;
-const GAME_CHECK_INTERVAL: Duration = Duration::from_secs(3);
 
 /// What must survive a reconnect.
 struct State {
     slot: Slot,
-    game_running: bool,
+    game: Watch,
 }
 
-pub fn run() {
-    let mut log = Log::open();
-    let mut state = State { slot: Slot::Office, game_running: false };
+pub fn run(log: Log) {
+    let mut state = State { slot: Slot::Office, game: Watch::default() };
     let mut last_error = String::new();
     loop {
-        if let Err(error) = follow_profiles(&mut state, &mut log) {
+        if let Err(error) = follow_profiles(&mut state, &log) {
             let error = error.to_string();
             if error != last_error {
                 log.line(&format!("waiting for keyboard: {error}"));
@@ -45,7 +41,7 @@ pub fn run() {
 }
 
 /// Runs until the keyboard goes away.
-fn follow_profiles(state: &mut State, log: &mut Log) -> Result<()> {
+fn follow_profiles(state: &mut State, log: &Log) -> Result<()> {
     let api = HidApi::new()?;
     let events = open(&api, EVENT_PAGE)?;
     let commands = open(&api, COMMAND_PAGE)?;
@@ -66,18 +62,20 @@ fn follow_profiles(state: &mut State, log: &mut Log) -> Result<()> {
     let mut event = [0; 64];
     loop {
         if Instant::now() >= next_game_check {
-            next_game_check = Instant::now() + GAME_CHECK_INTERVAL;
-            let running = game::is_running().unwrap_or(state.game_running);
-            if let Some(slot) = game::slot_on_change(state.game_running, running) {
-                query(&commands, Command::Activate(slot))?;
-                paint(&commands, shape, slot)?;
-                log.line(&format!("Fortnite running: {running}, selected {slot:?}"));
-                *state = State { slot, game_running: running };
+            next_game_check = Instant::now() + CHECK_INTERVAL;
+            if let Some(change) = state.game.check() {
+                state.slot = match change {
+                    Change::Started => Slot::FnBuild,
+                    Change::Closed => Slot::Office,
+                };
+                query(&commands, Command::Activate(state.slot))?;
+                paint(&commands, shape, state.slot)?;
+                log.line(&format!("Fortnite {change:?}, selected {:?}", state.slot));
                 repaint = true;
             }
         }
 
-        let timeout = if repaint { REPAINT_DELAY_MS } else { GAME_CHECK_INTERVAL.as_millis() as i32 };
+        let timeout = if repaint { REPAINT_DELAY_MS } else { CHECK_INTERVAL.as_millis() as i32 };
         let length = events.read_timeout(&mut event, timeout)?;
         if length == 0 {
             if repaint {
@@ -131,28 +129,4 @@ fn query(commands: &HidDevice, command: Command) -> Result<Vec<u8>> {
         }
     }
     Err(format!("{command:?} got no reply").into())
-}
-
-/// `%LOCALAPPDATA%\gg-mini\log.txt`, restarted on every launch. Logging never
-/// stops the app.
-struct Log {
-    file: Option<File>,
-    started: Instant,
-}
-
-impl Log {
-    fn open() -> Log {
-        let file = std::env::var_os("LOCALAPPDATA").and_then(|base| {
-            let folder = PathBuf::from(base).join("gg-mini");
-            fs::create_dir_all(&folder).ok()?;
-            File::create(folder.join("log.txt")).ok()
-        });
-        Log { file, started: Instant::now() }
-    }
-
-    fn line(&mut self, text: &str) {
-        if let Some(file) = &mut self.file {
-            let _ = writeln!(file, "{:>9.3}s {text}", self.started.elapsed().as_secs_f32());
-        }
-    }
 }
