@@ -9,7 +9,7 @@
 use crate::{
     activity::Activity,
     log::Log,
-    windows::{find_process, launch, send_menu_command},
+    windows::{announce_taskbar, find_process, launch, send_menu_command},
 };
 use std::{io, path::Path, thread::sleep, time::Duration};
 
@@ -22,14 +22,16 @@ const END_PROGRAM: usize = 5020;
 const QUIET_MODE: usize = 5004;
 /// TPFanControl may finish a 5 second fan cycle before it closes.
 const CLOSE_CHECKS: u32 = 20;
-/// TPFanControl needs a moment after launch before it has a window.
-const WINDOW_CHECKS: u32 = 20;
+/// TPFanControl needs a moment after launch before it has a window, and longer
+/// while Windows is still signing in.
+const WINDOW_CHECKS: u32 = 60;
 
 /// Arguments that make this app send TPFanControl one command and exit.
 /// TPFanControl runs as administrator, so only an administrator process may
 /// send it commands.
 const CLOSE_ARGUMENT: &str = "--close-fan-control";
 const QUIET_ARGUMENT: &str = "--quiet-fan-control";
+const STARTUP_ARGUMENT: &str = "--set-up-fan-control";
 
 pub fn hand_over(activity: Activity, log: &Log) {
     if !Path::new(FAN_CONTROL_PATH).exists() {
@@ -41,6 +43,16 @@ pub fn hand_over(activity: Activity, log: &Log) {
     }
 }
 
+/// Repairs what goes wrong when TPFanControl starts at sign-in: it is in its other
+/// smart mode, and has no tray icon if it started before the taskbar. Does not open
+/// TPFanControl, only waits for it, in the administrator copy.
+pub fn set_up(log: &Log) {
+    if Path::new(FAN_CONTROL_PATH).exists() {
+        let result = launch_as_administrator(STARTUP_ARGUMENT);
+        log.outcome("fan at startup", result.map(|()| "Quiet mode and tray icon requested"));
+    }
+}
+
 /// Runs in the administrator copy of this app. Returns false if `argument` is
 /// not one of the fan commands.
 pub fn send_command(argument: &str) -> bool {
@@ -49,16 +61,29 @@ pub fn send_command(argument: &str) -> bool {
             send(END_PROGRAM);
         }
         QUIET_ARGUMENT => {
-            for _ in 0..WINDOW_CHECKS {
-                if send(QUIET_MODE) {
-                    break;
+            select_quiet_mode();
+        }
+        STARTUP_ARGUMENT => {
+            if select_quiet_mode() {
+                if let Ok(Some(process)) = find_process(FAN_CONTROL) {
+                    announce_taskbar(process);
                 }
-                sleep(Duration::from_secs(1));
             }
         }
         _ => return false,
     }
     true
+}
+
+/// Waits for TPFanControl's window. Returns false if it never appears.
+fn select_quiet_mode() -> bool {
+    for _ in 0..WINDOW_CHECKS {
+        if send(QUIET_MODE) {
+            return true;
+        }
+        sleep(Duration::from_secs(1));
+    }
+    false
 }
 
 fn send(command: usize) -> bool {

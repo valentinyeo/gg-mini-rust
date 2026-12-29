@@ -31,7 +31,17 @@ fn main() {
     if std::env::args().nth(1).is_some_and(|argument| fan::send_command(&argument)) {
         return;
     }
+    // Two copies would fight over the keyboard.
+    if windows::tray_window_exists() {
+        return;
+    }
     let log = log::Log::open();
+    let tray_log = log.clone();
+    spawn(move || {
+        if let Err(error) = windows::show_tray_icon() {
+            tray_log.line(&format!("no tray icon: {error}"));
+        }
+    });
     let (front_sender, fronts) = channel();
     let (activity_sender, activity_games) = channel();
     let (sender, messages) = channel();
@@ -56,6 +66,7 @@ fn main() {
     });
     let activity_log = log.clone();
     spawn(move || {
+        fan::set_up(&activity_log);
         activity::follow(&activity_games, |activity| {
             // Closing TPFanControl can take seconds, so the power mode goes first.
             windows::set_power_mode(activity, &activity_log);
